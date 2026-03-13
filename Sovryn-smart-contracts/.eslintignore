@@ -1,0 +1,10 @@
+node_modules
+artifacts
+build
+cache
+coverage
+types
+reports
+tmp
+temp
+deployment/deployments

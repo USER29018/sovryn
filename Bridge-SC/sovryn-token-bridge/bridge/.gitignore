@@ -1,0 +1,6 @@
+*.key
+build/
+coverage/
+coverage.json
+.coverage_contracts
+.coverage_artifacts

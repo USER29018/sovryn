@@ -1,0 +1,210 @@
+:toc: macro
+
+= Frauds & Aborts
+
+ifndef::tbtc[toc::[]]
+
+
+== Overview
+
+Fraud and abort  processes handle signer failures. This includes punishing
+signers and starting the bond liquidation process. These transitions can be
+invoked from almost any _Deposit_ state, as faults may occur during any other
+flow. Once fault has been proven, the bonds are put up for auction to the
+public via the <<Liquidation>> flow.
+
+While there is no fraud or abort state per se, it seems helpful to put the
+fraud-related state transitions in a single document.
+
+== States
+
+=== `COURTESY_CALL`
+* The signers have been courtesy called
+* They SHOULD request redemption of the deposit
+* Anyone may request redemption
+
+=== `LIQUIDATION_IN_PROGRESS`
+* Liquidation due to undercollateralization or an abort has started
+* Automatic (on-chain) liquidation was unsuccessful
+
+=== `FRAUD_LIQUIDATION_IN_PROGRESS`
+* Liquidation due to fraud has started
+* Automatic (on-chain) liquidation was unsuccessful
+
+=== `LIQUIDATED`
+* End state
+* The bonds have been liquidated and the position has been closed out
+
+=== Flow reachable from
+* `ACTIVE`
+* `AWAITING_WITHDRAWAL_SIGNATURE`
+* `AWAITING_WITHDRAWAL_PROOF`
+* `SIGNER_MARGIN_CALLED`
+
+
+== Internal Transitions
+
+=== `purchaseSignerBondsAtAuction`
+
+* anyone may purchase the seized signer bonds at auction
+* *access control*
+** anyone
+* *reads*
+** `uint256 liquidationInitiated`
+*** for calculating auction value
+** `mapping (address => uint256) balances`
+*** on the TBTC token contract
+* *writes*
+** `mapping (address => uint256) balances`
+*** on the TBTC token contract, to burn tokens
+* *from*
+** `FRAUD_LIQUIDATION_IN_PROGRESS`
+** `LIQUIDATION_IN_PROGRESS`
+* *to*
+** `LIQUIDATED`
+
+=== `notifyCourtesyTimeout`
+* Anyone may poke the contract to show that the courtesy period has elapsed
+* Starts signer liquidation for abort
+* *access control*
+** anyone
+* *reads*
+** `uint256 courtesyCallInitiated`
+* *writes*
+** `uint256 liquidationInitiated`
+*** the timestamp when liquidation was started
+* *from*
+** `COURTESY_CALL`
+* *to*
+** `LIQUIDATION_IN_PROGRESS`
+
+=== `notifyUndercollateralizedLiquidation`
+* Anyone may notify the contract that it is severely undercollateralized
+* Undercollateralization does not halt the redemption process. Only fraud does.
+* *access controls*
+** anyone
+* *reads*
+** PRICE_FEED
+* *writes*
+* *from*
+** `ACTIVE`
+** `COURTESY_CALL`
+* *to*
+** `LIQUIDATION_IN_PROGRESS`
+
+
+== External Transitions
+
+=== `provideECDSAFraudProof`
+* Anyone provides a valid signature under the signers' group key.
+  Proof is fraud if the signature is valid and was not explicitly requested.
+* *access control*
+** anyone
+* *args*
+** `bytes _signature`
+*** The purportedly fraudulent signature
+** `bytes _publicKey`
+*** The public key to verify the signature under (must match signer account)
+** `bytes _digest`
+*** The digest on which the signature was made
+** `bytes _preImage`
+*** The sha256 preimage of that digest (on Bitcoin txns, this will always be
+    the 32 byte intermediate sighash digest)
+* *reads*
+** `bytes32 signingGroupPubkeyX;`
+*** The X coordinate of the signing group's pubkey
+*** to check that the signature is valid
+** `bytes32 signingGroupPubkeyY;`
+*** The Y coordinate of the signing group's pubkey
+*** to check that the signature is valid
+** `mapping(bytes32 => uint256) wasRequested`
+*** check whether the signature was requested
+* *from*
+** `AWAITING_SIGNER_SETUP`
+** `AWAITING_BTC_FUNDING_PROOF`
+** `ACTIVE`
+** `AWAITING_WITHDRAWAL_SIGNATURE`
+** `AWAITING_WITHDRAWAL_PROOF`
+** `SIGNER_MARGIN_CALLED`
+* *to*
+** `FRAUD_LIQUIDATION_IN_PROGRESS`
+
+=== `notifyRedemptionProofTimeout`
+* Anyone may poke the contract to show that a redemption proof was not
+  provided within the permissible time frame. Treated as Abort
+* *access control*
+** anyone
+* *reads*
+** `uint256 withdrawalRequestTime`
+*** for checking if the timer has elapsed
+* *writes*
+** `uint256 liquidationInitiated`
+*** the timestamp when liquidation was started
+* *from*
+** `AWAITING_WITHDRAWAL_PROOF`
+* *to*
+** `LIQUIDATION_IN_PROGRESS`
+
+=== `notifySignatureTimeout`
+* Anyone may poke the contract to show that a redemption signature was not
+  provided within the permissible time frame. Treated as Abort
+* *access control*
+** anyone
+* *reads*
+** `uint256 withdrawalRequestTime`
+*** for checking if the timer has elapsed
+* *writes*
+** `uint256 liquidationInitiated`
+*** the timestamp when liquidation was started
+* *from*
+** `AWAITING_WITHDRAWAL_SIGNATURE`
+* *to*
+** `LIQUIDATION_IN_PROGRESS`
+
+=== `notifyCourtesyCall`
+* Anyone may notify the contract that it is undercollateralized and should be closed
+* *access controls*
+** anyone
+* *reads*
+** PRICE_FEED
+* *writes*
+** `uint256 courtesyCallInitiated`
+*** timestamp when the call was initiated
+* *from*
+** `ACTIVE`
+* *to*
+** `COURTESY_CALL`
+
+=== `notifyDepositExpiryCourtesyCall`
+* Anyone may notify the contract that it has reached its end-of-term
+* This triggers the courtesy call phase
+* *access controls*
+** anyone
+* *reads*
+** `block.timestamp`
+** `uint256 DEPOSIT_TERM_LENGTH`
+*** tbtc constants
+* *writes*
+** `uint256 courtesyCallInitiated`
+*** timestamp when the call was initiated
+* *from*
+** `ACTIVE`
+* *to*
+** `COURTESY_CALL`
+
+=== exitCourtesyCall
+* During a courtesy call period, if the deposit is not expired
+* Anyone may notify the contract that it is no longer undercollateralized
+* This returns the contract to `ACTIVE` state
+* *access controls*
+** anyone
+* *reads*
+** `block.timestamp`
+** `uint256 fundedAt`
+*** to check if the deposit is expiring
+** `bool getCollateralizationPercentage() < TBTCConstants.getUndercollateralizedPercent()`
+*** Check the price feed to see if collateral is sufficient
+* *from*
+** `COURTESY_CALL`
+* *to*
+** `ACTIVE`

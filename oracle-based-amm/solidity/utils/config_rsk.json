@@ -1,0 +1,36 @@
+{
+    "privateKey": "0x",
+    "nodeURL": "http://127.0.0.1:8545",
+    "reserves": [
+        {
+            "symbol": "RBTC",
+            "decimals": 18,
+            "address": ""
+        },
+        {
+            "symbol": "SUSD",
+            "decimals": 18,
+            "address": ""
+        }
+    ],
+    "converters": [
+        {
+            "type": 1,
+            "symbol": "sUSDrBTC",
+            "decimals": 18,
+            "fee": "0.1%",
+            "reserves": [
+                {
+                    "symbol": "RBTC",
+                    "weight": "50%",
+                    "balance": "0.1"
+                },
+                {
+                    "symbol": "SUSD",
+                    "weight": "50%",
+                    "balance": "1000"
+                }
+            ]
+        }
+    ]
+}

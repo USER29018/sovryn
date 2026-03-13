@@ -1,0 +1,26 @@
+*.aux
+*.log
+*.gz
+*.pdf
+*.fls
+*.out
+*.fdb_latexmk
+build.tex
+docs/img/generated
+*.html
+**.swp
+**.swo
+implementation/build/
+blocks/
+__pycache__/
+node_modules/
+artifacts/
+.mypy_cache
+pkg/chain/ethereum/gen/abi/**/*.abi
+
+# Visual Studio Code
+*.code-workspace
+.vscode/
+
+# infrastructure
+.secrets
